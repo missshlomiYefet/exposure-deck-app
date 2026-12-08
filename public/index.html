@@ -33,14 +33,14 @@
 </style>
 </head>
 <body>
-<header><img id="hlogo" src="/logo" alt=""><h1>מצגת חשיפות מ-PDF: מניות, מט"ח וסולידי</h1></header>
+<header><img id="hlogo" alt="" style="display:none"><h1>מצגת חשיפות מ-PDF: מניות, מט"ח וסולידי</h1></header>
 <main>
 
 <section>
   <h2><span class="num">1</span>לוגו</h2>
   <div class="row">
-    <img id="logoimg" src="/logo" style="height:80px;border:1px solid #D3E3F7;border-radius:8px;padding:4px" alt="">
-    <label class="muted">להחלפה: בחרו קובץ JPG או PNG <input type="file" id="logofile" accept="image/jpeg,image/png"></label>
+    <img id="logoimg" style="display:none;height:80px;border:1px solid #D3E3F7;border-radius:8px;padding:4px" alt="">
+    <label class="muted">בחרו קובץ JPG או PNG (הלוגו נשמר בדפדפן שלכם בלבד)<input type="file" id="logofile" accept="image/jpeg,image/png"></label>
   </div>
 </section>
 
@@ -48,7 +48,8 @@
   <h2><span class="num">2</span>קובץ PDF של הלקוח</h2>
   <div id="dropzone">גררו לכאן קובץ PDF או לחצו לבחירה<input type="file" id="pdffile" accept="application/pdf" class="hidden"></div>
   <div class="muted" style="margin-top:8px"><a href="#" id="trysample">לניסיון: טעינת קובץ לדוגמה</a></div>
-  <div id="parsemsg" class="muted" style="margin-top:8px"></div>
+  <div class="muted" style="margin-top:8px">הקובץ נשלח לשרת לצורך עיבוד בלבד ואינו נשמר. מומלץ להשתמש בקובץ ללא שם הלקוח.</div>
+  <div id="parsemsg"class="muted" style="margin-top:8px"></div>
 </section>
 
 <section id="step3" class="hidden">
@@ -83,10 +84,22 @@ const fmt = n => n.toLocaleString('en-US');
 let state = null;   // { rows, total, groups }
 
 // ---------- logo
-$('logofile').onchange = async e => {
+// Kept in this browser only (localStorage) and sent with the build request.
+let logoData = null;
+function showLogo(src) { [$('hlogo'), $('logoimg')].forEach(i => { i.src = src; i.style.display = ''; }); }
+try { logoData = localStorage.getItem('logoData'); } catch {}
+if (logoData) showLogo(logoData);
+else fetch('/logo').then(r => r.ok ? r.blob() : null).then(b => b && showLogo(URL.createObjectURL(b))).catch(() => {});   // local mode: logo file in data/
+$('logofile').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  await fetch('/api/logo', { method: 'POST', body: await f.arrayBuffer() });
-  $('logoimg').src = $('hlogo').src = '/logo?' + Date.now();
+  if (f.size > 3 * 1024 * 1024) { alert('הלוגו גדול מדי (עד 3MB)'); return; }
+  const fr = new FileReader();
+  fr.onload = () => {
+    if (!/^data:image\/(png|jpeg);base64,/.test(fr.result)) { alert('הלוגו חייב להיות JPG או PNG'); return; }
+    logoData = fr.result; showLogo(logoData);
+    try { localStorage.setItem('logoData', logoData); } catch {}
+  };
+  fr.readAsDataURL(f);
 };
 
 // ---------- PDF upload
@@ -95,7 +108,8 @@ dz.onclick = () => pf.click();
 dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
 dz.ondragleave = () => dz.classList.remove('over');
 dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) handlePdf(e.dataTransfer.files[0]); };
-$('trysample').onclick = async e => { e.preventDefault(); handlePdf(new File([await (await fetch('/sample.pdf')).arrayBuffer()], 'sample.pdf')); };
+$('trysample').onclick = async e => { e.preventDefault(); const r = await fetch('/sample.pdf'); if (r.ok) handlePdf(new File([await r.arrayBuffer()], 'sample.pdf')); };
+fetch('/sample.pdf', { method: 'HEAD' }).then(r => { if (!r.ok) $('trysample').parentElement.style.display = 'none'; });
 pf.onchange = () => pf.files[0] && handlePdf(pf.files[0]);
 
 async function handlePdf(file) {
@@ -177,7 +191,7 @@ $('build').onclick = async () => {
   const rows = state.rows.filter(r => keep.some(g => g.type === r.type && g.company === r.company && g.plan === r.plan)).map(r => [r.type, r.company, r.plan, r.amount]);
   $('build').disabled = true; $('buildmsg').textContent = 'יוצר מצגת...';
   try {
-    const r = await fetch('/api/build', { method: 'POST', body: JSON.stringify({ month: $('month').value, deckTitle: $('decktitle').value, rows, groups }) });
+    const r = await fetch('/api/build', { method: 'POST', body: JSON.stringify({ logoData, month: $('month').value, deckTitle: $('decktitle').value, rows, groups }) });
     if (!r.ok) throw new Error((await r.json()).error);
     const blob = await r.blob(); const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'מצגת הרכב מוצרים.pptx'; a.click();

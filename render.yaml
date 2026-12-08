@@ -1,0 +1,10 @@
+# Render Blueprint: Render reads this when you connect the repo (New > Blueprint).
+services:
+  - type: web
+    name: exposure-deck-app
+    runtime: docker
+    plan: starter        # headless Chrome needs more than the 512 MB of the free plan
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: 3000

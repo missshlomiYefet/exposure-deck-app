@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>יצירת מצגת חשיפות מ-PDF</title>
+<style>
+  :root { --navy:#0B2E5C; --blue:#1F6FD1; --sky:#5BA4F0; --mid:#9CC7F5; --pale:#E8F1FC; --grey:#5A6B80; }
+  * { box-sizing:border-box; }
+  body { font-family: Arial, sans-serif; margin:0; background:#F6F9FD; color:#1B2A41; }
+  header { background:var(--navy); color:#fff; padding:18px 32px; display:flex; align-items:center; gap:20px; }
+  header h1 { margin:0; font-size:24px; }
+  header img { height:56px; background:#fff; border-radius:8px; padding:4px; }
+  main { max-width:1100px; margin:24px auto; padding:0 16px 60px; }
+  section { background:#fff; border:1px solid #D3E3F7; border-radius:12px; padding:20px 24px; margin-bottom:18px; }
+  section h2 { margin:0 0 12px; color:var(--navy); font-size:19px; }
+  .num { display:inline-block; background:var(--blue); color:#fff; border-radius:50%; width:28px; height:28px; text-align:center; line-height:28px; margin-left:8px; font-size:15px; }
+  button { background:var(--blue); color:#fff; border:0; border-radius:8px; padding:10px 20px; font-size:16px; cursor:pointer; }
+  button:disabled { background:#9AAFC8; cursor:default; }
+  button.secondary { background:#fff; color:var(--blue); border:1px solid var(--blue); }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th { background:var(--navy); color:#fff; padding:8px; text-align:right; }
+  td { padding:7px 8px; border-bottom:1px solid #E1ECF8; vertical-align:middle; }
+  select, input[type=number], input[type=text] { font-size:14px; padding:5px; border:1px solid #B9CDE6; border-radius:6px; max-width:100%; }
+  input[type=number] { width:80px; }
+  select { width:100%; }
+  .muted { color:var(--grey); font-size:14px; }
+  .warn { color:#9A5B00; background:#FFF3DC; border-radius:6px; padding:3px 8px; font-size:13px; display:inline-block; margin-top:4px; }
+  .ok { color:#14703A; } .bad { color:#B3261E; }
+  .row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  #dropzone { border:2px dashed var(--sky); border-radius:12px; padding:26px; text-align:center; background:var(--pale); cursor:pointer; }
+  #dropzone.over { background:#D3E6FB; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header><img id="hlogo" src="/logo" alt=""><h1>מצגת חשיפות מ-PDF: מניות, מט"ח וסולידי</h1></header>
+<main>
+
+<section>
+  <h2><span class="num">1</span>לוגו</h2>
+  <div class="row">
+    <img id="logoimg" src="/logo" style="height:80px;border:1px solid #D3E3F7;border-radius:8px;padding:4px" alt="">
+    <label class="muted">להחלפה: בחרו קובץ JPG או PNG <input type="file" id="logofile" accept="image/jpeg,image/png"></label>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">2</span>קובץ PDF של הלקוח</h2>
+  <div id="dropzone">גררו לכאן קובץ PDF או לחצו לבחירה<input type="file" id="pdffile" accept="application/pdf" class="hidden"></div>
+  <div class="muted" style="margin-top:8px"><a href="#" id="trysample">לניסיון: טעינת קובץ לדוגמה</a></div>
+  <div id="parsemsg" class="muted" style="margin-top:8px"></div>
+</section>
+
+<section id="step3" class="hidden">
+  <h2><span class="num">3</span>המוצרים והתאמה לקופות באתר</h2>
+  <div id="check" class="muted" style="margin-bottom:10px"></div>
+  <table>
+    <thead><tr><th>כלול</th><th>מוצר</th><th>צבירה ₪</th><th>הקופה באתר (אפשר לשנות)</th><th>חשיפה למניות %</th><th>חשיפה למט"ח %</th><th>סטטוס</th></tr></thead>
+    <tbody id="groups"></tbody>
+  </table>
+  <p class="muted">בדקו שההתאמה נכונה לכל מוצר. שורות עם הערה כתומה דורשות תשומת לב. אפשר גם להקליד אחוזים ידנית.</p>
+  <div class="row">
+    <button id="getexp">קבל נתוני חשיפה מהאתר</button>
+    <button id="refresh" class="secondary">רענון רשימות הקופות</button>
+    <span id="expmsg" class="muted"></span>
+  </div>
+</section>
+
+<section id="step4" class="hidden">
+  <h2><span class="num">4</span>יצירת המצגת</h2>
+  <div class="row">
+    <label>כותרת: <input type="text" id="decktitle" value="הרכב התיק הפיננסי" size="28"></label>
+    <label>חודש הנתונים: <input type="text" id="month" size="14"></label>
+    <button id="build">צור והורד מצגת</button>
+    <span id="buildmsg" class="muted"></span>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('en-US');
+let state = null;   // { rows, total, groups }
+
+// ---------- logo
+$('logofile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  await fetch('/api/logo', { method: 'POST', body: await f.arrayBuffer() });
+  $('logoimg').src = $('hlogo').src = '/logo?' + Date.now();
+};
+
+// ---------- PDF upload
+const dz = $('dropzone'), pf = $('pdffile');
+dz.onclick = () => pf.click();
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
+dz.ondragleave = () => dz.classList.remove('over');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) handlePdf(e.dataTransfer.files[0]); };
+$('trysample').onclick = async e => { e.preventDefault(); handlePdf(new File([await (await fetch('/sample.pdf')).arrayBuffer()], 'sample.pdf')); };
+pf.onchange = () => pf.files[0] && handlePdf(pf.files[0]);
+
+async function handlePdf(file) {
+  $('parsemsg').textContent = 'קורא את הקובץ... (בפעם הראשונה נטענות גם רשימות הקופות, זה יכול לקחת כחצי דקה)';
+  $('step3').classList.add('hidden'); $('step4').classList.add('hidden');
+  try {
+    const r = await fetch('/api/parse', { method: 'POST', body: await file.arrayBuffer() });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    state = j; render();
+    $('parsemsg').textContent = 'נמצאו ' + j.rows.length + ' שורות מוצרים.';
+  } catch (e) { $('parsemsg').innerHTML = '<span class="bad">שגיאה: ' + e.message + '</span>'; }
+}
+
+function render() {
+  const ok = state.total == null ? null : state.total === state.sum;
+  $('check').innerHTML = 'סכום הצבירות: <b>' + fmt(state.sum) + ' ₪</b>' +
+    (ok === null ? '' : ok ? ' <span class="ok">✔ זהה לסה"כ שבקובץ</span>' : ' <span class="bad">✘ בקובץ מופיע ' + fmt(state.total) + ' ₪ – בדקו שכל השורות נקראו</span>');
+  const tb = $('groups'); tb.innerHTML = '';
+  state.groups.forEach((g, i) => {
+    const tr = document.createElement('tr');
+    const opts = '<option value="">ללא נתונים</option>' + g.candidates.map(c => `<option value="${c.id}" ${c.id === g.selected ? 'selected' : ''}>${c.name}</option>`).join('');
+    tr.innerHTML = `<td><input type="checkbox" checked data-i="${i}" class="inc"></td>
+      <td><b>${g.type}</b><br><span class="muted">${g.company} · ${g.plan}${g.amounts.length > 1 ? ' · ' + g.amounts.length + ' חשבונות' : ''}</span>${g.flag ? '<br><span class="warn">' + g.flag + '</span>' : ''}</td>
+      <td>${fmt(g.amount)}</td>
+      <td>${g.site === 'none' ? '<span class="muted">לא נתמך</span>' : `<select class="fund">${opts}</select>`}</td>
+      <td><input type="number" step="0.01" class="s"></td><td><input type="number" step="0.01" class="f"></td>
+      <td class="status muted"></td>`;
+    tb.appendChild(tr);
+  });
+  $('step3').classList.remove('hidden'); $('step4').classList.remove('hidden');
+}
+
+// ---------- exposure lookup
+$('getexp').onclick = async () => {
+  const trs = [...$('groups').children]; const months = [];
+  $('getexp').disabled = true;
+  for (let i = 0; i < trs.length; i++) {
+    const tr = trs[i], g = state.groups[i], st = tr.querySelector('.status');
+    const sel = tr.querySelector('.fund');
+    if (!tr.querySelector('.inc').checked || !sel || !sel.value) { st.textContent = ''; continue; }
+    st.textContent = 'מביא נתונים...'; $('expmsg').textContent = `${i + 1} מתוך ${trs.length}`;
+    try {
+      const r = await fetch('/api/exposure', { method: 'POST', body: JSON.stringify({ site: g.site, id: sel.value }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      tr.querySelector('.s').value = j.stocks; tr.querySelector('.f').value = j.fx;
+      st.innerHTML = '<span class="ok">✔ ' + j.month + '</span>'; if (j.month) months.push(j.month);
+    } catch (e) { st.innerHTML = '<span class="bad">' + e.message + '</span>'; }
+  }
+  $('expmsg').textContent = 'סיום.';
+  if (months.length) { const cnt = {}; months.forEach(m => cnt[m] = (cnt[m] || 0) + 1); $('month').value = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+    if (Object.keys(cnt).length > 1) $('expmsg').textContent += ' שימו לב: חודשי הנתונים אינם זהים בין הקופות.'; }
+  $('getexp').disabled = false;
+};
+$('refresh').onclick = async () => {
+  $('expmsg').textContent = 'מרענן רשימות...';
+  const r = await fetch('/api/refresh-lists', { method: 'POST' }); const j = await r.json();
+  $('expmsg').textContent = r.ok ? `נטענו ${j.gemel} קופות גמל ו-${j.pension} מסלולי פנסיה. העלו את ה-PDF שוב כדי להתאים מחדש.` : j.error;
+};
+
+// ---------- build
+const COUNT = { 2: 'שני', 3: 'שלושה', 4: 'ארבעה', 5: 'חמישה', 6: 'שישה', 7: 'שבעה', 8: 'שמונה', 9: 'תשעה', 10: 'עשרה' };
+$('build').onclick = async () => {
+  const trs = [...$('groups').children]; const groups = [];
+  trs.forEach((tr, i) => {
+    if (!tr.querySelector('.inc').checked) return;
+    const g = state.groups[i], sel = tr.querySelector('.fund');
+    const sv = tr.querySelector('.s').value, fv = tr.querySelector('.f').value;
+    const has = sv !== '' && fv !== '';
+    const fundName = sel && sel.value ? sel.options[sel.selectedIndex].text : '';
+    groups.push({
+      title: g.type,
+      sub: g.company + ' · ' + g.plan + (g.amounts.length > 1 ? ' · ' + (COUNT[g.amounts.length] || g.amounts.length) + ' חשבונות' : ''),
+      amounts: g.amounts, s: has ? +sv : null, f: has ? +fv : null,
+      src: (g.site === 'pension' ? 'פנסיה נט, ' : 'גמל נט, ') + fundName,
+    });
+  });
+  if (!groups.length) { $('buildmsg').textContent = 'לא נבחרו מוצרים'; return; }
+    const keep = state.groups.filter((g, i) => trs[i].querySelector('.inc').checked);
+  const rows = state.rows.filter(r => keep.some(g => g.type === r.type && g.company === r.company && g.plan === r.plan)).map(r => [r.type, r.company, r.plan, r.amount]);
+  $('build').disabled = true; $('buildmsg').textContent = 'יוצר מצגת...';
+  try {
+    const r = await fetch('/api/build', { method: 'POST', body: JSON.stringify({ month: $('month').value, deckTitle: $('decktitle').value, rows, groups }) });
+    if (!r.ok) throw new Error((await r.json()).error);
+    const blob = await r.blob(); const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'מצגת הרכב מוצרים.pptx'; a.click();
+    $('buildmsg').textContent = 'המצגת ירדה למחשב.';
+  } catch (e) { $('buildmsg').innerHTML = '<span class="bad">שגיאה: ' + e.message + '</span>'; }
+  $('build').disabled = false;
+};
+</script>
+</body>
+</html>

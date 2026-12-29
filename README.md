@@ -5,7 +5,7 @@
 ## הפעלה
 
 1. נדרשים Node.js (גרסה 20 ומעלה) ו-Google Chrome מותקנים במחשב.
-2. לחיצה כפולה על `start.bat`. בהרצה הראשונה מותקנות התלויות (`npm install`) והדפדפן נפתח בכתובת http://localhost:3000.
+2. לחיצה כפולה על `start.bat`. בהרצה הראשונה מותקנות התלויות (`npm install`) והדפדפן נפתח בכתובת http://localhost:3456.
 3. אפשר גם ידנית:
 
 ```
@@ -13,7 +13,7 @@ npm install
 node server.mjs
 ```
 
-ואז לפתוח http://localhost:3000. לעצירה: Ctrl+C בחלון השרת.
+ואז לפתוח http://localhost:3456. לעצירה: Ctrl+C בחלון השרת.
 
 ## שימוש
 

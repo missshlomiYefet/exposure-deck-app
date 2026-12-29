@@ -1,5 +1,5 @@
 // Web app: upload a PDF -> confirm fund matches -> fetch exposures -> download a Hebrew deck.
-// Local:  node server.mjs  (or start.bat)  -> http://localhost:3000, listens on this computer only.
+// Local:  node server.mjs  (or start.bat)  -> http://localhost:3456, listens on this computer only.
 // Public: PUBLIC_MODE=1 (set in the Dockerfile) -> listens on all interfaces, with request limits.
 import http from 'http';
 import fs from 'fs';
@@ -14,7 +14,7 @@ import { buildDeck } from './lib/deck.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = process.env.PUBLIC_MODE === '1';
-const PORT = +process.env.PORT || 3000;
+const PORT = +process.env.PORT || (PUBLIC ? 3000 : 3456);
 const HOST = process.env.HOST || (PUBLIC ? '0.0.0.0' : '127.0.0.1');
 const LOGO_JPG = path.join(ROOT, 'data', 'logo.jpg'), LOGO_PNG = path.join(ROOT, 'data', 'logo.png');
 // Local convenience only: a logo file in data/ is used when the browser sends none. Never used in public mode.
@@ -116,6 +116,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 5 * 60 * 1000;
+server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `הפורט ${PORT} תפוס על ידי תוכנה אחרת. סגרו אותה והפעילו שוב.` : e); process.exit(1); });
 server.listen(PORT, HOST, () => console.log(`האפליקציה פועלת: http://localhost:${PORT}${PUBLIC ? ' (מצב ציבורי)' : ''}`));
 const stop = async () => { await closeBrowser().catch(() => {}); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);

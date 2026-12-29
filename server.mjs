@@ -94,7 +94,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/exposure') {
       rateLimit(req, 'exposure', 150);
       const { site, id } = JSON.parse((await body(req, 10_000)).toString());
-      if (!/^\d{1,8}$/.test(String(id))) throw new HttpError(400, 'מזהה קופה לא תקין');
+      if (!(site === 'pension' ? /^(1:)?\d{1,8}$/ : /^\d{1,8}$/).test(String(id))) throw new HttpError(400, 'מזהה קופה לא תקין');
       const r = await lookupSlot(() => site === 'pension' ? pensionExposure(String(id)) : gemelExposure(String(id)));
       return json(res, 200, r);
     }

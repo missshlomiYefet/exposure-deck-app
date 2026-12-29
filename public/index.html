@@ -183,7 +183,7 @@ $('build').onclick = async () => {
       title: g.type,
       sub: g.company + ' · ' + g.plan + (g.amounts.length > 1 ? ' · ' + (COUNT[g.amounts.length] || g.amounts.length) + ' חשבונות' : ''),
       amounts: g.amounts, s: has ? +sv : null, f: has ? +fv : null,
-      src: (g.site === 'pension' ? 'פנסיה נט, ' : 'גמל נט, ') + fundName,
+      src: fundName ? (g.site === 'pension' ? 'פנסיה נט, ' : 'גמל נט, ') + fundName : 'הזנה ידנית',
     });
   });
   if (!groups.length) { $('buildmsg').textContent = 'לא נבחרו מוצרים'; return; }
